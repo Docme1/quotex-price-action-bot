@@ -17,9 +17,9 @@ def start(message):
         message,
         "Welcome to Quotex Price Action Bot!\n\n"
         "/testfeed - Test live Quotex feed\n"
-        "/signal - Market signal status"
-    )
-"/pairs - Show available pairs\n"
+        "/signal - Market signal status\n"
+"/pairs - Show available pairs"
+)
 
 @bot.message_handler(commands=["signal"])
 def signal(message):
