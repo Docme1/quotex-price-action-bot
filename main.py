@@ -92,6 +92,30 @@ def pairs(message):
         "CAD/CHF OTC\n"
         "Status: Live data not verified."
     )
+@bot.message_handler(commands=["pairs"])
+def pairs(message):
+    otc_pairs = [
+        "CAD/CHF", "USD/IDR", "USD/PHP", "USD/ZAR",
+        "NZD/CAD", "USD/DZD", "USD/MXN", "EUR/NZD",
+        "USD/EGP", "USD/ARS", "USD/INR", "USD/BDT",
+        "NZD/JPY", "USD/NGN", "USD/BRL", "GBP/NZD",
+        "NZD/CHF", "USD/COP", "USD/PKR", "NZD/USD",
+        "AUD/NZD"
+    ]
 
+    live_pairs = [
+        "EUR/JPY", "EUR/GBP", "AUD/CAD", "EUR/USD",
+        "USD/JPY", "CAD/JPY", "GBP/USD", "AUD/CHF",
+        "GBP/AUD", "AUD/JPY", "AUD/USD", "EUR/CHF",
+        "CHF/JPY", "GBP/CHF", "GBP/JPY", "EUR/AUD",
+        "EUR/CAD", "USD/CAD", "GBP/CAD", "USD/CHF"
+    ]
+
+    text = "QUOTEX WATCHLIST\n\n"
+    text += "OTC PAIRS:\n" + "\n".join(otc_pairs)
+    text += "\n\nLIVE PAIRS:\n" + "\n".join(live_pairs)
+    text += "\n\nNote: List user-provided hai. Live feed verified nahi."
+
+    bot.reply_to(message, text)
 print("Quotex Bot Started...")
 bot.infinity_polling()
