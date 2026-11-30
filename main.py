@@ -86,14 +86,6 @@ def testfeed(message):
     ).start()
 @bot.message_handler(commands=["pairs"])
 def pairs(message):
-    bot.reply_to(
-        message,
-        "Quotex Watchlist:\n\n"
-        "CAD/CHF OTC\n"
-        "Status: Live data not verified."
-    )
-@bot.message_handler(commands=["pairs"])
-def pairs(message):
     otc_pairs = [
         "CAD/CHF", "USD/IDR", "USD/PHP", "USD/ZAR",
         "NZD/CAD", "USD/DZD", "USD/MXN", "EUR/NZD",
