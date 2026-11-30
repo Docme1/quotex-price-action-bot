@@ -84,7 +84,14 @@ def testfeed(message):
         target=check_feed,
         daemon=True
     ).start()
-
+@bot.message_handler(commands=["pairs"])
+def pairs(message):
+    bot.reply_to(
+        message,
+        "Quotex Watchlist:\n\n"
+        "CAD/CHF OTC\n"
+        "Status: Live data not verified."
+    )
 
 print("Quotex Bot Started...")
 bot.infinity_polling()
