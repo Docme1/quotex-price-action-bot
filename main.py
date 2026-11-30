@@ -19,7 +19,7 @@ def start(message):
         "/testfeed - Test live Quotex feed\n"
         "/signal - Market signal status"
     )
-
+"/pairs - Show available pairs\n"
 
 @bot.message_handler(commands=["signal"])
 def signal(message):
