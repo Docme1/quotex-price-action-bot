@@ -1,3 +1,4 @@
 pyTelegramBotAPI
 requests
 websocket-client
+python-socketio[client]
