@@ -1,30 +1,21 @@
 import os
 import time
+import json
 import requests
 import websocket
 import telebot
 
-# =========================
-# CONFIGURATION
-# =========================
-
 TOKEN = os.getenv("BOT_TOKEN")
 API_KEY = os.getenv("OTCHARTS_API_KEY")
 
-FEED_URL = (
-    "wss://ws2.market-qx.info/socket.io/"
-    "?EIO=3&transport=websocket"
-)
+HOST = "ws2.market-qx.info"
+URL = f"wss://{HOST}/socket.io/?EIO=3&transport=websocket"
 
 if not TOKEN:
     raise ValueError("BOT_TOKEN missing!")
 
 bot = telebot.TeleBot(TOKEN)
 
-
-# =========================
-# START COMMAND
-# =========================
 
 @bot.message_handler(commands=["start", "help"])
 def start(message):
@@ -34,177 +25,141 @@ def start(message):
         "/testfeed - Test Quotex live feed\n"
         "/testapi - Test OTCharts API\n"
         "/signal - Signal status\n"
-        "/pairs - Show trading pairs\n"
-        "/help - Help"
+        "/pairs - Trading pairs"
     )
 
-
-# =========================
-# QUOTEX LIVE FEED TEST
-# =========================
 
 @bot.message_handler(commands=["testfeed"])
 def testfeed(message):
-
-    bot.reply_to(
-        message,
-        "Testing Quotex WebSocket connection..."
-    )
-
     ws = None
 
+    bot.reply_to(message, "Connecting to Quotex feed...")
+
     try:
+        headers = {
+            "Accept-Encoding": "gzip, deflate, br, zstd",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Cache-Control": "no-cache",
+            "Connection": "Upgrade",
+            "Host": HOST,
+            "Origin": "https://market-qx.info",
+            "Pragma": "no-cache",
+            "Sec-WebSocket-Version": "13",
+            "Upgrade": "websocket",
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0 Safari/537.36"
+            )
+        }
+
         ws = websocket.create_connection(
-            FEED_URL,
-            timeout=15,
-            origin="https://qxbroker.com"
+            URL,
+            header=headers,
+            timeout=20
         )
 
         handshake = ws.recv()
+        connection = ws.recv()
 
-        if not handshake:
-            raise Exception("Empty server response")
+        if not str(handshake).startswith("0"):
+            raise Exception("Invalid Engine.IO handshake")
 
-        ws.send("40")
+        if connection != "40":
+            raise Exception(f"Connection acknowledgement: {connection}")
 
-        responses = []
+        ws.send('42["instruments/follow","EURUSD_otc"]')
+        ws.send(
+            '42["instruments/update",'
+            '{"asset":"EURUSD_otc","period":60}]'
+        )
+        ws.send('42["tick"]')
 
-        end_time = time.time() + 10
+        ws.settimeout(10)
 
-        while time.time() < end_time:
+        messages = []
+
+        for _ in range(10):
             try:
-                response = ws.recv()
-                if response:
-                    responses.append(str(response)[:300])
+                data = ws.recv()
+                messages.append(str(data)[:400])
+
+                if "EURUSD_otc" in str(data):
+                    break
+
             except websocket.WebSocketTimeoutException:
                 break
 
-        if responses:
+        if messages:
             bot.reply_to(
                 message,
-                "WebSocket Connected!\n\n"
-                "Handshake: "
-                + str(handshake)[:200]
-                + "\n\nServer messages:\n"
-                + "\n".join(responses[:5])
-                + "\n\nNote: Price data still needs verification."
+                "QUOTEX CONNECTION SUCCESS!\n\n"
+                "Handshake: Connected\n"
+                "Pair: EURUSD_otc\n\n"
+                "Server response:\n"
+                + "\n".join(messages[:5])
+                + "\n\nPrice verification still pending."
             )
         else:
             bot.reply_to(
                 message,
-                "Connection established, but no data received."
+                "Connected, but no market data received."
             )
 
     except Exception as e:
         bot.reply_to(
             message,
-            "Quotex Feed Error:\n"
-            + str(e)[:500]
+            "Feed Error:\n" + str(e)[:500]
         )
 
     finally:
         if ws:
-            try:
-                ws.close()
-            except Exception:
-                pass
+            ws.close()
 
-
-# =========================
-# OTCHARTS API TEST
-# =========================
 
 @bot.message_handler(commands=["testapi"])
 def testapi(message):
-
     if not API_KEY:
-        bot.reply_to(
-            message,
-            "OTCHARTS_API_KEY missing!"
-        )
+        bot.reply_to(message, "OTCHARTS_API_KEY missing!")
         return
 
     try:
-        response = requests.get(
+        r = requests.get(
             "https://otcharts.com/v1/venues",
-            headers={
-                "Authorization": f"Bearer {API_KEY}"
-            },
+            headers={"Authorization": f"Bearer {API_KEY}"},
             timeout=20
         )
 
         bot.reply_to(
             message,
-            f"API Status: {response.status_code}\n"
-            f"Response: {response.text[:1000]}"
+            f"API Status: {r.status_code}\n{r.text[:1000]}"
         )
 
     except Exception as e:
-        bot.reply_to(
-            message,
-            f"API Error: {str(e)[:500]}"
-        )
+        bot.reply_to(message, f"API Error: {e}")
 
-
-# =========================
-# SIGNAL STATUS
-# =========================
 
 @bot.message_handler(commands=["signal"])
 def signal(message):
-
     bot.reply_to(
         message,
         "QUOTEX MARKET STATUS\n\n"
-        "Live feed verification: Pending\n"
-        "Candle analysis: Pending\n"
-        "Fractal strategy: Pending\n\n"
-        "No BUY/SELL signal generated.\n"
-        "Waiting for verified Quotex data."
+        "Feed verification: Pending\n"
+        "1-minute candles: Pending\n"
+        "Fractal analysis: Pending\n\n"
+        "No unverified BUY/SELL signal generated."
     )
 
-
-# =========================
-# TRADING PAIRS
-# =========================
 
 @bot.message_handler(commands=["pairs"])
 def pairs(message):
-
-    otc = [
-        "CAD/CHF", "USD/IDR", "USD/PHP",
-        "USD/ZAR", "NZD/CAD", "USD/DZD",
-        "USD/MXN", "EUR/NZD", "USD/EGP",
-        "USD/ARS", "USD/INR", "USD/BDT",
-        "NZD/JPY", "USD/NGN", "USD/BRL",
-        "GBP/NZD", "NZD/CHF", "USD/COP",
-        "USD/PKR", "NZD/USD", "AUD/NZD"
-    ]
-
-    live = [
-        "EUR/JPY", "EUR/GBP", "AUD/CAD",
-        "EUR/USD", "USD/JPY", "CAD/JPY",
-        "GBP/USD", "AUD/CHF", "GBP/AUD",
-        "AUD/JPY", "AUD/USD", "EUR/CHF",
-        "CHF/JPY", "GBP/CHF", "GBP/JPY",
-        "EUR/AUD", "EUR/CAD", "USD/CAD",
-        "GBP/CAD", "USD/CHF"
-    ]
-
     bot.reply_to(
         message,
-        "QUOTEX WATCHLIST\n\n"
-        "OTC PAIRS:\n"
-        + "\n".join(otc)
-        + "\n\nLIVE PAIRS:\n"
-        + "\n".join(live)
-        + "\n\nNote: Price feed verification pending."
+        "QUOTEX TEST PAIR:\n"
+        "EURUSD_otc\n\n"
+        "Live price verification pending."
     )
 
-
-# =========================
-# START BOT
-# =========================
 
 print("Quotex Price Action Bot Started...")
 
