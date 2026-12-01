@@ -1,25 +1,54 @@
 import os
+import requests
 import telebot
-import threading
-from market_qx_candles import MarketQX
 
 TOKEN = os.getenv("BOT_TOKEN")
+API_KEY = os.getenv("OTCHARTS_API_KEY")
 
 if not TOKEN:
     raise ValueError("BOT_TOKEN missing!")
 
 bot = telebot.TeleBot(TOKEN)
 
-
 @bot.message_handler(commands=["start"])
 def start(message):
     bot.reply_to(
         message,
         "Welcome to Quotex Price Action Bot!\n\n"
-        "/testfeed - Test live Quotex feed\n"
+        "/testapi - Test OTCharts API\n"
         "/signal - Market signal status\n"
-"/pairs - Show available pairs"
-)
+        "/pairs - Show available pairs"
+    )
+
+@bot.message_handler(commands=["testapi"])
+def testapi(message):
+    if not API_KEY:
+        bot.reply_to(message, "OTCHARTS_API_KEY missing!")
+        return
+
+    try:
+        r = requests.get(
+            "https://otcharts.com/v1/venues",
+            headers={"Authorization": f"Bearer {API_KEY}"},
+            timeout=20
+        )
+
+        bot.reply_to(
+            message,
+            f"API Status: {r.status_code}\n"
+            f"Response: {r.text[:1500]}"
+        )
+
+    except Exception as e:
+        bot.reply_to(message, f"API Error: {e}")
+
+@bot.message_handler(commands=["testfeed"])
+def testfeed(message):
+    bot.reply_to(
+        message,
+        "Old blocked WebSocket feed removed.\n"
+        "Please use /testapi to check Quotex API access."
+    )
 
 @bot.message_handler(commands=["signal"])
 def signal(message):
@@ -29,64 +58,9 @@ def signal(message):
         "No signal generated yet."
     )
 
-
-@bot.message_handler(commands=["testfeed"])
-def testfeed(message):
-
-    def check_feed():
-        qx = None
-
-        try:
-            bot.reply_to(message, "Live feed check ho raha hai...")
-
-            qx = MarketQX().connect(wait_instruments=20)
-
-            assets = [
-                a for a in qx.instruments
-                if "usdjpy" in a.lower()
-                and "otc" in a.lower()
-            ]
-
-            if not assets:
-                bot.reply_to(message, "USDJPY OTC pair nahi mila.")
-                return
-
-            asset = assets[0]
-            received = threading.Event()
-            result = {}
-
-            def on_tick(a, ts, price, *args):
-                if a == asset:
-                    result["price"] = price
-                    received.set()
-
-            qx.on_tick(on_tick)
-            qx.follow(asset, 60)
-
-            if received.wait(20):
-                bot.reply_to(
-                    message,
-                    f"Live tick received!\n"
-                    f"{asset}: {result['price']}\n"
-                    "Quotex price matching pending."
-                )
-            else:
-                bot.reply_to(message, "Live tick receive nahi hui.")
-
-        except Exception as e:
-            bot.reply_to(message, f"Feed error: {e}")
-
-        finally:
-            if qx:
-                qx.close()
-
-    threading.Thread(
-        target=check_feed,
-        daemon=True
-    ).start()
 @bot.message_handler(commands=["pairs"])
 def pairs(message):
-    otc_pairs = [
+    otc = [
         "CAD/CHF", "USD/IDR", "USD/PHP", "USD/ZAR",
         "NZD/CAD", "USD/DZD", "USD/MXN", "EUR/NZD",
         "USD/EGP", "USD/ARS", "USD/INR", "USD/BDT",
@@ -95,7 +69,7 @@ def pairs(message):
         "AUD/NZD"
     ]
 
-    live_pairs = [
+    live = [
         "EUR/JPY", "EUR/GBP", "AUD/CAD", "EUR/USD",
         "USD/JPY", "CAD/JPY", "GBP/USD", "AUD/CHF",
         "GBP/AUD", "AUD/JPY", "AUD/USD", "EUR/CHF",
@@ -103,11 +77,14 @@ def pairs(message):
         "EUR/CAD", "USD/CAD", "GBP/CAD", "USD/CHF"
     ]
 
-    text = "QUOTEX WATCHLIST\n\n"
-    text += "OTC PAIRS:\n" + "\n".join(otc_pairs)
-    text += "\n\nLIVE PAIRS:\n" + "\n".join(live_pairs)
-    text += "\n\nNote: List user-provided hai. Live feed verified nahi."
+    bot.reply_to(
+        message,
+        "QUOTEX WATCHLIST\n\nOTC PAIRS:\n"
+        + "\n".join(otc)
+        + "\n\nLIVE PAIRS:\n"
+        + "\n".join(live)
+        + "\n\nNote: Live feed verification pending."
+    )
 
-    bot.reply_to(message, text)
 print("Quotex Bot Started...")
 bot.infinity_polling()
